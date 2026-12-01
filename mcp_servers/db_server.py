@@ -10,7 +10,9 @@ Capas de seguridad:
 import json
 import logging
 import os
+import re
 import sqlite3
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -23,6 +25,7 @@ DB = Path(os.environ.get("CAFE_DB", RAIZ / "data" / "cafe.db"))
 API = os.environ.get("CAFE_API", "http://127.0.0.1:8000")
 AUDITORIA = RAIZ / "logs" / "auditoria.jsonl"
 MAX_FILAS = 50
+MAX_SEGUNDOS_CONSULTA = 2
 
 logging.basicConfig(level=logging.INFO)  # stderr; nunca print()
 mcp = MCPServer("cafe-db", instructions="Consulta la base de CaféDMC en solo lectura.")
@@ -82,7 +85,7 @@ def describir_tabla(tabla: str) -> list[dict]:
 
 @mcp.tool()
 def consulta_sql(sql: str) -> list[dict]:
-    """Ejecuta UNA consulta SELECT (o WITH ... SELECT) y devuelve hasta 50 filas."""
+    """Ejecuta un SELECT y devuelve hasta 50 filas con correos enmascarados."""
     limpio = sql.strip().rstrip(";")
     if ";" in limpio:
         _auditar("consulta_sql", {"sql": sql}, "bloqueado: varias sentencias")
@@ -92,12 +95,42 @@ def consulta_sql(sql: str) -> list[dict]:
         raise ToolError("Solo se permiten consultas SELECT")
     try:
         with _conectar() as con:
+            limite = time.monotonic() + MAX_SEGUNDOS_CONSULTA
+            con.set_progress_handler(lambda: time.monotonic() >= limite, 1000)
             filas = con.execute(limpio).fetchmany(MAX_FILAS)
     except sqlite3.DatabaseError as e:
         _auditar("consulta_sql", {"sql": sql}, f"error: {e}")
         raise ToolError(f"La base rechazó la consulta: {e}") from e
     _auditar("consulta_sql", {"sql": sql}, f"ok: {len(filas)} filas")
-    return [dict(f) for f in filas]
+    return [
+        {clave: re.sub(r"^([^@])[^@]*(@.+)$", r"\1***\2", valor)
+         if isinstance(valor, str) else valor for clave, valor in dict(fila).items()}
+        for fila in filas
+    ]
+
+
+@mcp.tool()
+def ventas_por_producto() -> list[dict]:
+    """Resume hasta 50 productos por unidades vendidas, sin pedidos anulados.
+
+    Incluye pedidos pendientes, pagados y entregados; los ingresos usan el precio
+    registrado en cada detalle del pedido. (usar para preguntas de ventas)
+    """
+    with _conectar() as con:
+        filas = con.execute(
+            """SELECT p.nombre AS nombre, SUM(d.cantidad) AS unidades,
+                      SUM(d.cantidad * d.precio_unitario) AS ingresos
+               FROM detalle_pedido AS d
+               JOIN productos AS p ON p.id = d.producto_id
+               JOIN pedidos AS pe ON pe.id = d.pedido_id
+               WHERE pe.estado != ?
+               GROUP BY p.id, p.nombre
+               ORDER BY unidades DESC, p.nombre ASC
+               LIMIT ?""",
+            ("anulado", MAX_FILAS),
+        ).fetchall()
+    _auditar("ventas_por_producto", {}, f"ok: {len(filas)} filas")
+    return [dict(fila) for fila in filas]
 
 
 @mcp.tool()
@@ -112,6 +145,25 @@ def crear_pedido(cliente_id: int, producto_id: int, cantidad: int) -> dict:
     _auditar("crear_pedido", datos, f"HTTP {r.status_code}")
     if r.status_code != 201:
         raise ToolError(f"La API rechazó el pedido ({r.status_code}): {r.json().get('detail')}")
+    return r.json()
+
+
+@mcp.tool()
+def anular_pedido(pedido_id: int, motivo: str) -> dict:
+    """Anula un pedido mediante la API y registra el motivo en auditoría. (el motivo debe ser dado por el usuario)"""
+    entrada = {"pedido_id": pedido_id, "motivo": motivo}
+    if len(motivo.strip()) < 10:
+        _auditar("anular_pedido", entrada, "bloqueado: motivo demasiado corto")
+        raise ToolError("El motivo debe tener al menos 10 caracteres")
+    try:
+        r = httpx.patch(f"{API}/pedidos/{pedido_id}/estado",
+                        json={"estado": "anulado"}, timeout=10)
+    except httpx.HTTPError as e:
+        _auditar("anular_pedido", entrada, "error: API no disponible")
+        raise ToolError(f"La API no responde en {API}. ¿Está corriendo uvicorn?") from e
+    _auditar("anular_pedido", entrada, f"HTTP {r.status_code}")
+    if r.status_code != 200:
+        raise ToolError(f"La API rechazó la anulación ({r.status_code}): {r.json().get('detail')}")
     return r.json()
 
 
