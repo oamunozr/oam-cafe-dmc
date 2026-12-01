@@ -34,3 +34,5 @@ Usa una API FastAPI, una pantalla Streamlit y SQLite, con Poetry (`package-mode 
 - cafe-archivos: lee archivos del proyecto (solo lectura, sin .env/.git/data).
 - Probar sin agente: `poetry run python scripts/probar_mcp.py mcp_servers/fs_server.py`
 - Regenerar configuración: `poetry run python scripts/configurar_mcp.py`
+- cafe-db: consultas SELECT (máx. 50 filas), esquema en esquema://cafe,
+  crear_pedido vía API (requiere uvicorn). Todo queda en logs/auditoria.jsonl.
