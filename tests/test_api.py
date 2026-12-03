@@ -33,6 +33,17 @@ def test_producto_inexistente(cliente):
     assert cliente.get("/productos/999").status_code == 404
 
 
+def test_consultar_disponibilidad_producto_con_poco_stock(cliente):
+    # La torta de chocolate (id 8) es el producto con menos stock: 20 unidades.
+    disponible = cliente.get("/productos/8/disponible", params={"cantidad": 20})
+    assert disponible.status_code == 200
+    assert disponible.json() == {"disponible": True, "stock": 20}
+
+    insuficiente = cliente.get("/productos/8/disponible", params={"cantidad": 21})
+    assert insuficiente.status_code == 200
+    assert insuficiente.json() == {"disponible": False, "stock": 20}
+
+
 def test_crear_pedido_calcula_total(cliente):
     r = cliente.post("/pedidos", json={"cliente_id": 1, "items": [
         {"producto_id": 1, "cantidad": 2}, {"producto_id": 7, "cantidad": 1}]})

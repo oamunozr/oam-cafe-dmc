@@ -36,3 +36,6 @@ Usa una API FastAPI, una pantalla Streamlit y SQLite, con Poetry (`package-mode 
 - Regenerar configuración: `poetry run python scripts/configurar_mcp.py`
 - cafe-db: consultas SELECT (máx. 50 filas), esquema en esquema://cafe,
   crear_pedido vía API (requiere uvicorn). Todo queda en logs/auditoria.jsonl.
+- cafe-contexto: buscar_codigo(consulta) busca por significado en código y docs.
+  Úsalo ANTES de modificar algo que no sabes dónde está.
+- Reindexar tras cambios: `poetry run python rag/indexar.py`
