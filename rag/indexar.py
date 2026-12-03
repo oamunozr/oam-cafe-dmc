@@ -53,6 +53,15 @@ def fragmentos_markdown(ruta: Path) -> list[dict]:
                            "inicio": a + 1, "fin": b})
     return salida
 
+def fragmentos_sql(ruta: Path) -> list[dict]:
+    texto = ruta.read_text(encoding="utf-8")
+    salida = []
+    for m in re.finditer(r"CREATE TABLE IF NOT EXISTS (\w+) \((.*?)\);", texto, re.DOTALL):
+        inicio = texto[: m.start()].count("\n") + 1
+        salida.append({"texto": m.group(0), "nombre": m.group(1), "tipo": "sql",
+                       "inicio": inicio, "fin": inicio + m.group(0).count("\n")})
+    return salida
+
 
 def recorrer() -> list[dict]:
     todos = []
@@ -63,6 +72,8 @@ def recorrer() -> list[dict]:
             partes = fragmentos_python(ruta)
         elif ruta.suffix == ".md":
             partes = fragmentos_markdown(ruta)
+        elif ruta.suffix == ".sql": 
+            partes = fragmentos_sql(ruta)
         else:
             continue
         for p in partes:
