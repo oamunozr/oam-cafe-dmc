@@ -8,6 +8,9 @@ from pathlib import Path
 from typing import Literal
 
 import chromadb
+from chromadb.utils.embedding_functions import OllamaEmbeddingFunction
+
+EF = OllamaEmbeddingFunction(url="http://localhost:11434", model_name="nomic-embed-text")
 
 RAIZ = Path(__file__).resolve().parent.parent
 
@@ -18,7 +21,7 @@ def buscar(
     """Busca fragmentos, opcionalmente limitados a código o documentación."""
     cliente = chromadb.PersistentClient(path=str(RAIZ / ".chroma"))
     try:
-        col = cliente.get_collection("codigo")
+        col = cliente.get_collection("codigo_ollama", embedding_function=EF)
     except Exception as e:  # la colección no existe todavía
         raise RuntimeError("No hay índice. Ejecuta: poetry run python rag/indexar.py") from e
     argumentos = {"query_texts": [consulta], "n_results": n}

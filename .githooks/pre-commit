@@ -1,0 +1,8 @@
+#!/usr/bin/env python3
+"""Ejecuta los hooks de pre-commit configurados para el proyecto."""
+
+import subprocess
+from pathlib import Path
+
+RAIZ = Path(__file__).resolve().parent.parent
+subprocess.run(["poetry", "run", "pre-commit", "run"], cwd=RAIZ, check=True)

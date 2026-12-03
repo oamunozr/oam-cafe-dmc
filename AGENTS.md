@@ -8,7 +8,7 @@ Usa una API FastAPI, una pantalla Streamlit y SQLite, con Poetry (`package-mode 
 - Instalar dependencias: `poetry install`
 - Ejecutar pruebas: `poetry run pytest -q`
 - Revisar estilo: `poetry run ruff check .`
-- Instalar el hook de Git: `poetry run pre-commit install`
+- Activar los hooks de Git: `git config core.hooksPath .githooks`
 - Ejecutar los hooks en todos los archivos: `poetry run pre-commit run --all-files`
 - Crear la base de datos: `poetry run python scripts/crear_bd.py`
 
